@@ -94,5 +94,7 @@ jobs:
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/dmg/*.dmg
             src-tauri/target/release/bundle/macos/*.app
-          retention-days: 30
+          # The longest GitHub allows. At 30 days a build expired before anyone
+          # had installed it on every machine, with no way to fetch it again.
+          retention-days: 90
           if-no-files-found: warn
