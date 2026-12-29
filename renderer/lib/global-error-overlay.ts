@@ -28,7 +28,7 @@ function paint(title: string, detail: string): void {
       "style",
       [
         "position:fixed",
-        "inset:0",
+        "top:0;right:0;bottom:0;left:0",
         "z-index:2147483647",
         "background:#0B0B0C",
         "color:#F4F3F0",

@@ -13,13 +13,27 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            rust_target: x86_64-pc-windows-msvc
+            rust_targets: x86_64-pc-windows-msvc
+            build_args: ""
             artifact: symps-upscale-tauri-win
-          - os: macos-latest
-            rust_target: aarch64-apple-darwin
+          # One app for every Mac: Intel and Apple Silicon. An Apple Silicon
+          # only build cannot even be opened on an Intel Mac.
+          # Built on an Intel runner: GitHub's Apple Silicon ones are often
+          # saturated, and two builds in a row never got a machine.
+          - os: macos-15-intel
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            build_args: "-- --target universal-apple-darwin"
             artifact: symps-upscale-tauri-mac
 
     runs-on: ${{ matrix.os }}
+
+    env:
+      # This is a Tauri build — the Electron binary is never used, but the
+      # `electron` devDependency still pulls ~100 MB from an external CDN on
+      # install. That download failed with a 500 and took the macOS job down
+      # with it. Skipping it makes the build faster and removes a third-party
+      # outage from the critical path.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
 
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +46,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.rust_target }}
+          targets: ${{ matrix.rust_targets }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -51,40 +65,89 @@ jobs:
           cp -r resources/models/* src-tauri/resources/models/
 
       - name: Stage resources (macOS)
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         shell: bash
         run: |
           mkdir -p src-tauri/resources/bin src-tauri/resources/models
           cp -r resources/mac/bin/* src-tauri/resources/bin/
           chmod +x src-tauri/resources/bin/upscayl-bin
+          # Its Intel half ships unsigned; sign both halves before bundling.
+          codesign --force --sign - src-tauri/resources/bin/upscayl-bin
           cp -r resources/models/* src-tauri/resources/models/
 
       - name: Build Tauri app
-        run: npm run tauri:build
-
-      - name: Ad-hoc codesign (macOS)
-        if: matrix.os == 'macos-latest'
-        shell: bash
-        run: |
-          APP=$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name "*.app" | head -1)
-          if [ -n "$APP" ]; then
-            echo "Ad-hoc signing $APP"
-            # Sign bundled binaries first (deep), then the app itself.
-            # Ad-hoc signature (-s -) lets Apple Silicon actually launch the app.
-            # Without it, macOS reports the app as "damaged" and refuses to open.
-            codesign --force --deep --sign - "$APP"
-            codesign --verify --deep --verbose=2 "$APP" || true
-          else
-            echo "No .app bundle found to sign"
-          fi
+        run: npm run tauri:build ${{ matrix.build_args }}
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
+        # Only the .dmg for macOS: artifacts drop the executable bit, so a bare
+        # .app downloaded from here could never be opened.
         with:
           name: ${{ matrix.artifact }}
           path: |
             src-tauri/target/release/bundle/msi/*.msi
-            src-tauri/target/release/bundle/dmg/*.dmg
-            src-tauri/target/release/bundle/macos/*.app
-          retention-days: 30
-          if-no-files-found: warn
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          # The longest GitHub allows. At 30 days a build expired before anyone
+          # had installed it on every machine, with no way to fetch it again.
+          retention-days: 90
+          if-no-files-found: error
+
+  # Installs the .dmg as a user would and opens it, on each macOS GitHub offers.
+  mac-check:
+    needs: tauri-build
+    # Still check the Mac build when only the Windows one failed.
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: symps-upscale-tauri-mac
+          path: dmg
+
+      - name: Install from the .dmg
+        run: |
+          sw_vers; uname -m
+          hdiutil attach "$(find dmg -name '*.dmg' | head -1)" -mountpoint /tmp/symp -nobrowse
+          cp -R /tmp/symp/*.app /Applications/
+          APP=$(find /Applications -maxdepth 1 -name "Symp*.app" | head -1)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          EXE="$APP/Contents/MacOS/$(defaults read "$APP/Contents/Info" CFBundleExecutable)"
+          echo "EXE=$EXE" >> "$GITHUB_ENV"
+          echo "Minimum macOS: $(defaults read "$APP/Contents/Info" LSMinimumSystemVersion)"
+          lipo "$EXE" -verify_arch x86_64 arm64
+          lipo "$APP/Contents/Resources/resources/bin/upscayl-bin" -verify_arch x86_64 arm64
+          vtool -show-build "$EXE"
+          # A signature that does not match is what macOS calls "damaged".
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Open the app
+        run: |
+          mkdir -p out
+          open "$APP"
+          sleep 12
+          screencapture -x out/window.png || true
+          pgrep -fl "$EXE"
+
+      - name: Upscale an image
+        # Virtual machines do not always expose a usable GPU, so a failure here
+        # is reported without failing the build.
+        continue-on-error: true
+        run: |
+          RES="$APP/Contents/Resources/resources"
+          sips -z 128 128 "$APP/Contents/Resources/icon.icns" -s format png --out in.png
+          "$RES/bin/upscayl-bin" -i in.png -o out/x4.png -s 4 -m "$RES/models" -n 4xLSDIRCompactC3 -f png 2>&1 | tail -20
+          sips -g pixelWidth out/x4.png | grep 512
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-check-${{ matrix.os }}
+          path: |
+            out
+            ~/Library/Logs/DiagnosticReports
+          retention-days: 7
