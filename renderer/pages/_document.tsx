@@ -24,7 +24,7 @@ const diagnosticScript = `
       if (!host) {
         host = document.createElement("div");
         host.id = "__boot_diag__";
-        host.setAttribute("style", "position:fixed;inset:0;z-index:2147483647;background:#0B0B0C;color:#F4F3F0;font-family:monospace;font-size:12px;line-height:1.5;padding:32px;overflow:auto;white-space:pre-wrap;word-break:break-word");
+        host.setAttribute("style", "position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;background:#0B0B0C;color:#F4F3F0;font-family:monospace;font-size:12px;line-height:1.5;padding:32px;overflow:auto;white-space:pre-wrap;word-break:break-word");
         (document.body || document.documentElement).appendChild(host);
       }
       var b = document.createElement("div");

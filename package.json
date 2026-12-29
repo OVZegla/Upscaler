@@ -207,6 +207,10 @@
       "repo": "upscayl"
     }
   },
+  "browserslist": [
+    "safari >= 13.1",
+    "chrome >= 100"
+  ],
   "devDependencies": {
     "@electron/notarize": "^2.5.0",
     "@tailwindcss/typography": "^0.5.15",

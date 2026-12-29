@@ -1275,9 +1275,10 @@ pub fn engine_diagnostics(app: AppHandle, state: State<'_, AppState>) -> String 
     };
 
     line(format!(
-        "Symp's Upscale {} — {} {}",
+        "Symp's Upscale {} — {} {} {}",
         app.package_info().version,
         std::env::consts::OS,
+        sysinfo::System::os_version().unwrap_or_default(),
         std::env::consts::ARCH
     ));
 
