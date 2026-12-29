@@ -18,7 +18,9 @@ jobs:
             artifact: symps-upscale-tauri-win
           # One app for every Mac: Intel and Apple Silicon. An Apple Silicon
           # only build cannot even be opened on an Intel Mac.
-          - os: macos-15
+          # Built on an Intel runner: GitHub's Apple Silicon ones are often
+          # saturated, and two builds in a row never got a machine.
+          - os: macos-15-intel
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             build_args: "-- --target universal-apple-darwin"
             artifact: symps-upscale-tauri-mac
@@ -63,7 +65,7 @@ jobs:
           cp -r resources/models/* src-tauri/resources/models/
 
       - name: Stage resources (macOS)
-        if: matrix.os == 'macos-15'
+        if: matrix.os == 'macos-15-intel'
         shell: bash
         run: |
           mkdir -p src-tauri/resources/bin src-tauri/resources/models
