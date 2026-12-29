@@ -184,7 +184,7 @@ export default function HelpOverlay({ onClose }: { onClose: () => void }) {
       className="symp-overlay-in"
       style={{
         position: "fixed",
-        inset: 0,
+        top: 0, right: 0, bottom: 0, left: 0,
         zIndex: 300,
         background: "rgba(14,14,15,0.42)",
         backdropFilter: "blur(6px)",

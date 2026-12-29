@@ -60,7 +60,7 @@ export default function SplashScreen() {
       onClick={() => setPhase("out")}
       style={{
         position: "fixed",
-        inset: 0,
+        top: 0, right: 0, bottom: 0, left: 0,
         zIndex: 400,
         display: "flex",
         flexDirection: "column",

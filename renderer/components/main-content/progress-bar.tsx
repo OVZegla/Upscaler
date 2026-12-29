@@ -53,7 +53,7 @@ function ProgressBar({
       style={{
         position: "absolute",
         zIndex: 50,
-        inset: 0,
+        top: 0, right: 0, bottom: 0, left: 0,
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
@@ -101,7 +101,7 @@ function ProgressBar({
           height="100%"
           viewBox="0 0 600 400"
           preserveAspectRatio="none"
-          style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
+          style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}
         >
           {[1, 2, 3].map((i) => (
             <line
